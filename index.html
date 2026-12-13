@@ -1,0 +1,395 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STONKS 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:white;font-family:Arial,sans-serif;overflow:hidden}
+button,input{font:inherit}
+button{background:#1769e0;color:white;border:0;border-radius:9px;padding:11px;cursor:pointer;font-weight:bold}
+button:hover{filter:brightness(1.2)}
+button:disabled{opacity:.4}
+#game{position:fixed;inset:0}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}
+.pill{background:#101c30dd;border:1px solid #304665;padding:10px 13px;border-radius:12px;font-weight:bold}
+#prompt{position:fixed;top:22%;left:50%;transform:translateX(-50%);background:#10223ddd;padding:12px 18px;border-radius:12px;display:none}
+#menu{position:fixed;inset:0;background:#07101beF;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+.panel{width:min(850px,100%);max-height:95%;overflow:auto;background:#111d30;border:1px solid #304665;border-radius:18px;padding:20px}
+h1{font-size:42px;margin:0;color:#48d995}
+h2{margin-top:8px}
+.muted{color:#a9b9cf;font-size:13px}
+.tabs{display:flex;flex-wrap:wrap;gap:7px;margin:15px 0}
+.tabs button{background:#263951}
+.tabs button.active{background:#1769e0}
+input{width:100%;background:#081322;border:1px solid #40536c;color:white;padding:12px;border-radius:8px;margin:5px 0 12px}
+.stock{background:#1b2b41;border-radius:12px;padding:12px;margin:8px 0;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.stock small{color:#a9b9cf}
+.stock .actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.stock button{padding:8px}
+.green{color:#48e29a}.red{color:#ff7070}
+#close{float:right;background:#a83c4a}
+#mobile{position:fixed;bottom:18px;left:15px;display:none;gap:5px;grid-template-columns:repeat(3,48px)}
+#mobile button{height:45px;background:#17385bcc;touch-action:none}
+#mobile button:nth-child(1){grid-column:2}
+#mobile button:nth-child(2){grid-column:1;grid-row:2}
+#mobile button:nth-child(3){grid-column:2;grid-row:2}
+#mobile button:nth-child(4){grid-column:3;grid-row:2}
+#interact{position:fixed;bottom:25px;right:18px;display:none}
+#message{color:#f8d878;min-height:20px}
+#help{line-height:1.6}
+@media(max-width:650px){
+ h1{font-size:32px}.panel{padding:13px}
+ .stock{grid-template-columns:1fr}
+ .stock .actions{justify-content:flex-start}
+ #mobile{display:grid}
+ #interact{display:block}
+}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="pill">📈 STONKS 3D</div>
+ <div class="pill" id="money">$1,000</div>
+</div>
+<div id="prompt">Press E to use computer</div>
+<div id="mobile">
+ <button data-key="w">▲</button>
+ <button data-key="a">◀</button>
+ <button data-key="s">▼</button>
+ <button data-key="d">▶</button>
+</div>
+<button id="interact">USE COMPUTER</button>
+
+<div id="menu">
+ <div class="panel">
+  <button id="close" style="display:none">CLOSE ✕</button>
+  <h1>STONKS</h1>
+  <div class="muted">THE ULTIMATE 3D STOCK MARKET SIMULATOR</div>
+  <div id="mainMenu">
+   <h2>Welcome to the exchange.</h2>
+   <p>Walk around, find computers, build companies, and become rich.</p>
+   <button id="start" style="width:100%;padding:16px">ENTER THE 3D WORLD 🌎</button>
+   <p id="help" class="muted">Desktop: WASD to walk, mouse to look, E to use computers. Mobile: use directional buttons and USE COMPUTER.</p>
+   <p class="muted">Starting cash: $1,000. Market difficulty: HARD.</p>
+  </div>
+  <div id="terminal" style="display:none">
+   <div class="tabs">
+    <button class="active" data-tab="stocks">📈 Stocks</button>
+    <button data-tab="create">🏭 Create stock</button>
+    <button data-tab="portfolio">💼 Portfolio</button>
+    <button data-tab="market">🌎 Market</button>
+   </div>
+   <div id="content"></div>
+   <p id="message"></p>
+  </div>
+ </div>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const $=id=>document.getElementById(id);
+const money=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2});
+let cash=1000,stocks=[],holdings={},activeTab='stocks';
+let running=false,near=null,marketTime=0;
+const keys={};
+const saved=localStorage.getItem('stonks3d');
+if(saved){
+ try{
+  const d=JSON.parse(saved);
+  cash=d.cash??1000;stocks=d.stocks??[];holdings=d.holdings??{};
+ }catch{}
+}
+if(!stocks.length){
+ stocks=[
+  {name:'Pixel Industries',symbol:'PXL',price:22,vol:.12},
+  {name:'Rocket Robotics',symbol:'RKT',price:48,vol:.19},
+  {name:'Tiny Tech',symbol:'TNY',price:.42,vol:.30},
+  {name:'Moon Mining',symbol:'MOON',price:125,vol:.24},
+  {name:'Burger Planet',symbol:'BUR',price:13,vol:.09},
+  {name:'Cloud Systems',symbol:'CLD',price:82,vol:.14},
+  {name:'Bitcoin',symbol:'BTC',price:95000,vol:.08},
+  {name:'Dogecoin',symbol:'DOGE',price:.22,vol:.22},
+  {name:'Neon Energy',symbol:'NEON',price:4.5,vol:.28},
+  {name:'Quantum Labs',symbol:'QNT',price:340,vol:.21}
+ ];
+}
+function save(){
+ localStorage.setItem('stonks3d',JSON.stringify({cash,stocks,holdings}));
+ $('money').textContent=money(cash);
+}
+save();
+
+function say(t){$('message').textContent=t}
+function showTab(tab){
+ activeTab=tab;
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ render();
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+function render(){
+ const el=$('content');
+ if(activeTab==='stocks'){
+  el.innerHTML=`<h2>Stock Exchange</h2>
+  <input id="search" placeholder="Search stocks or symbols...">
+  <div id="stockList"></div>`;
+  const draw=()=>{
+   const q=$('search').value.toLowerCase();
+   $('stockList').innerHTML='';
+   stocks.filter(s=>s.name.toLowerCase().includes(q)||s.symbol.toLowerCase().includes(q)).forEach(s=>{
+    const count=holdings[s.symbol]||0;
+    const change=s.change||0;
+    const div=document.createElement('div');
+    div.className='stock';
+    const left=document.createElement('div');
+    left.innerHTML=`<b>${s.name} (${s.symbol})</b><br>
+    <strong>${money(s.price)}</strong>
+    <small class="${change>=0?'green':'red'}"> ${change>=0?'+':''}${(change*100).toFixed(2)}% this update</small><br>
+    <small>You own: ${count} shares</small>`;
+    const actions=document.createElement('div');
+    actions.className='actions';
+    [1,5,10,25,50,100].forEach(n=>{
+     const b=document.createElement('button');
+     b.textContent='Buy '+n;
+     b.onclick=()=>buy(s,n);
+     actions.append(b);
+    });
+    const sell=document.createElement('button');
+    sell.textContent='Sell 1';
+    sell.style.background='#a43d50';
+    sell.onclick=()=>sellShares(s,1);
+    actions.append(sell);
+    div.append(left,actions);
+    $('stockList').append(div);
+   });
+   if(!$('stockList').children.length)$('stockList').textContent='No matching stocks.';
+  };
+  $('search').oninput=draw;draw();
+ }
+ if(activeTab==='create'){
+  el.innerHTML=`<h2>Create your own company 🏭</h2>
+  <p class="muted">You choose a name, symbol and starting price. Buy your own shares if you believe in your company!</p>
+  <label>Company name</label><input id="company" maxlength="28" placeholder="Example: Super Games">
+  <label>Stock symbol (2–6 letters/numbers)</label><input id="symbol" maxlength="6" placeholder="Example: SGM">
+  <label>Starting share price ($0.01–$10,000)</label><input id="price" type="number" min=".01" max="10000" step=".01" value="10">
+  <button id="make" style="width:100%">CREATE COMPANY ($100 FEE)</button>`;
+  $('make').onclick=()=>{
+   const name=$('company').value.trim();
+   const symbol=$('symbol').value.trim().toUpperCase();
+   const price=Number($('price').value);
+   if(name.length<2||!/^[A-Z0-9]{2,6}$/.test(symbol)||!Number.isFinite(price)||price<.01||price>10000)
+    return say('Check your company name, symbol and price.');
+   if(stocks.some(s=>s.symbol===symbol))return say('That stock symbol is already taken!');
+   if(cash<100)return say('You need $100 to create a company.');
+   cash-=100;
+   stocks.push({name,symbol,price,vol:.25,created:true});
+   holdings[symbol]=0;
+   save();say('Company created! Find it in the stock exchange.');
+   showTab('stocks');
+  };
+ }
+ if(activeTab==='portfolio'){
+  let total=0,invested=0;
+  let html='<h2>Your Portfolio 💼</h2>';
+  stocks.forEach(s=>{
+   const n=holdings[s.symbol]||0;
+   if(n>0){total+=n*s.price;invested+=n*(s.avg||s.price);
+    html+=`<div class="stock"><div><b>${s.name}</b><br>${n} shares × ${money(s.price)}<br><small>Value: ${money(n*s.price)}</small></div><button data-sell="${s.symbol}">Sell 1</button></div>`;
+   }
+  });
+  html+=`<h3>Portfolio value: ${money(total)}</h3><p class="muted">Estimated profit/loss: ${money(total-invested)}</p>`;
+  if(!invested)html+='<p>You have no shares yet. Visit Stocks to buy some!</p>';
+  el.innerHTML=html;
+  el.querySelectorAll('[data-sell]').forEach(b=>b.onclick=()=>sellShares(stocks.find(s=>s.symbol===b.dataset.sell),1));
+ }
+ if(activeTab==='market'){
+  el.innerHTML=`<h2>Market conditions 🌎</h2>
+  <p>Market difficulty: <b class="red">HARD</b></p>
+  <p>Prices update every 5 seconds.</p>
+  <p>Market events can cause sudden rises or crashes.</p>
+  <p>Company shares are risky. You can lose your entire investment.</p>
+  <p>Companies you create are tradable by you in this game. They are not real public stocks.</p>
+  <p>Market updates: ${marketTime}</p>
+  <button id="refresh">Refresh market</button>`;
+  $('refresh').onclick=()=>render();
+ }
+}
+function buy(s,n){
+ const cost=s.price*n;
+ if(cash<cost)return say('Not enough cash!');
+ holdings[s.symbol]=(holdings[s.symbol]||0)+n;
+ s.avg=((s.avg||s.price)*(holdings[s.symbol]-n)+cost)/holdings[s.symbol];
+ cash-=cost;save();say(`Bought ${n} ${s.symbol} shares!`);render();
+}
+function sellShares(s,n){
+ if(!s)return;
+ const owned=holdings[s.symbol]||0;
+ if(owned<n)return say('You do not own enough shares!');
+ holdings[s.symbol]-=n;cash+=s.price*n;save();
+ say(`Sold ${n} ${s.symbol} shares!`);render();
+}
+
+function openTerminal(){
+ $('menu').style.display='flex';
+ $('mainMenu').style.display='none';
+ $('terminal').style.display='block';
+ $('close').style.display='block';
+ showTab('stocks');
+}
+function closeMenu(){
+ $('menu').style.display='none';
+ $('close').style.display='none';
+ $('mainMenu').style.display='block';
+ $('terminal').style.display='none';
+}
+$('close').onclick=closeMenu;
+$('start').onclick=()=>{
+ closeMenu();running=true;
+ if(innerWidth>650)renderer.domElement.requestPointerLock?.();
+};
+
+let scene,camera,renderer,player,velocity=new THREE.Vector3();
+const terminals=[];
+const clock=new THREE.Clock();
+function box(x,y,z,w,h,d,color){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color}));
+ m.position.set(x,y,z);scene.add(m);return m;
+}
+function setup(){
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x8cb5d6);
+ scene.fog=new THREE.Fog(0x8cb5d6,25,75);
+ camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,150);
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ $('game').appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x526078,2));
+ const light=new THREE.DirectionalLight(0xffffff,2);
+ light.position.set(8,15,8);scene.add(light);
+ box(0,-.3,0,60,.5,60,0x344653);
+ // Building
+ box(0,5,-12,34,10,.5,0x243c57);
+ box(-17,5,0,.5,10,24,0x243c57);
+ box(17,5,0,.5,10,24,0x243c57);
+ box(0,5,12,34,10,.5,0x243c57);
+ // Desks and computer terminals
+ const positions=[[-8,0,-5],[0,0,-5],[8,0,-5],[-8,0,4],[0,0,4],[8,0,4]];
+ positions.forEach((p,i)=>{
+  const [x,y,z]=p;
+  box(x,.8,z,3,.25,1.5,0x704b32);
+  box(x,1.5,z-.35,1.3,1,.15,0x101b2b);
+  const screen=box(x,1.5,z-.43,1.1,.75,.04,0x24d5aa);
+  screen.material.emissive=new THREE.Color(0x08785c);
+  box(x,1.15,z+1,1,.15,.8,0x252d39);
+  const terminal=new THREE.Vector3(x,0,z+1.8);
+  terminals.push(terminal);
+  // Small screen label
+  const spriteCanvas=document.createElement('canvas');
+  spriteCanvas.width=256;spriteCanvas.height=64;
+  const ctx=spriteCanvas.getContext('2d');
+  ctx.fillStyle='white';ctx.font='bold 30px Arial';
+  ctx.fillText('STOCK TERMINAL '+(i+1),5,42);
+  const tex=new THREE.CanvasTexture(spriteCanvas);
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex}));
+  sprite.position.set(x,2.5,z-.5);sprite.scale.set(2.5,.6,1);scene.add(sprite);
+ });
+ // Decoration
+ for(let i=0;i<12;i++){
+  const x=(i%6)*8-20,z=17+Math.floor(i/6)*7;
+  box(x,1,z,1.3,2,1.3,0x274e45);
+ }
+ // Player avatar
+ player=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.35,.8,4,8),new THREE.MeshStandardMaterial({color:0x2386ff}));
+ body.position.y=.85;player.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.27,16,16),new THREE.MeshStandardMaterial({color:0xffd2a3}));
+ head.position.y=1.55;player.add(head);
+ scene.add(player);
+ player.position.set(0,0,10);
+}
+setup();
+const held={};
+window.addEventListener('keydown',e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(e.key.toLowerCase()==='e'&&near&&running)openTerminal();
+});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('#mobile button').forEach(b=>{
+ const k=b.dataset.key;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));
+});
+$('interact').onclick=()=>{if(near)openTerminal();else say('Walk closer to a computer!')};
+let yaw=0,pitch=0;
+renderer.domElement.addEventListener('click',()=>{
+ if(running&&innerWidth>650)renderer.domElement.requestPointerLock?.();
+});
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement===renderer.domElement){
+  yaw-=e.movementX*.002;
+  pitch=Math.max(-.5,Math.min(.5,pitch-e.movementY*.002));
+ }
+});
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.05);
+ if(running){
+  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  const side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+  const speed=5;
+  const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed*dt;
+  const dz=(Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed*dt;
+  player.position.x+=dx;player.position.z+=dz;
+  player.position.x=Math.max(-15,Math.min(15,player.position.x));
+  player.position.z=Math.max(-15,Math.min(18,player.position.z));
+  if(forward||side)player.rotation.y=Math.atan2(dx,dz);
+  const target=new THREE.Vector3(
+   player.position.x-Math.sin(yaw)*7,
+   4.2,
+   player.position.z-Math.cos(yaw)*7
+  );
+  camera.position.lerp(target,.12);
+  const look=new THREE.Vector3(player.position.x,1.2,player.position.z);
+  camera.lookAt(look);
+  let closest=99;near=null;
+  terminals.forEach(t=>{
+   const d=t.distanceTo(player.position);
+   if(d<closest){closest=d;near=t;}
+  });
+  const canUse=closest<3;
+  $('prompt').style.display=canUse?'block':'none';
+  $('interact').style.background=canUse?'#168b59':'#17385bcc';
+ }
+ renderer.render(scene,camera);
+}
+animate();
+window.addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+
+// Difficult, unpredictable simulated market
+setInterval(()=>{
+ if(!stocks.length)return;
+ marketTime++;
+ stocks.forEach(s=>{
+  const old=s.price;
+  let move=(Math.random()-.5)*s.vol;
+  if(Math.random()<.035)move+=(Math.random()-.5)*s.vol*5;
+  // Rare major market crash
+  if(Math.random()<.012)move-=Math.random()*.5;
+  s.price=Math.max(.01,Math.min(1000000000,s.price*(1+move)));
+  s.change=(s.price-old)/old;
+ });
+ save();
+ if($('terminal').style.display==='block'&&activeTab==='stocks')render();
+},5000);
+</script>
+</body>
+</html>
